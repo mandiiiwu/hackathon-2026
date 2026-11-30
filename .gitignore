@@ -1,0 +1,27 @@
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Firmware builds
+.pio/
+build/
+
+# Secrets and local config
+.env
+*.local.*
+.claude/settings.local.json
+
+# Large captures (keep a few small samples in a tracked folder if needed)
+captures/
+*.mp4
