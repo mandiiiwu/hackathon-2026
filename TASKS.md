@@ -14,3 +14,5 @@ Shared between both agents and all teammates. **Pull before editing, push right 
 | T-003 | Create GitHub repo, push, protect `main` | all | | todo | |
 | T-004 | Fill in first versions of the contracts in docs/INTERFACES.md | all | | todo | Needs T-001 |
 | T-005 | Decide board layout and how cells are marked (X/O) | vision, game | | todo | |
+| T-006 | Vision: grid detection + X/O/empty reader (grayscale) | vision | A | review | `vision/`, branch `a/vision` |
+| T-007 | Record test footage with the real camera: empty board + partly filled boards | vision | A | todo | Needed to verify empty-cell detection |

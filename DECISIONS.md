@@ -18,6 +18,14 @@ Newest at the top. Copy the template.
 - **Why:** <reason, alternatives considered>
 -->
 
+## D-006: Vision uses template matching, not a trained classifier (for now)
+- **Status:** accepted
+- **Date:** 2026-11-30
+- **Proposed by:** A
+- **Affects:** vision
+- **Decision:** Cells are classified by oriented chamfer matching against ideal X/O outlines (grayscale edges), not by a trained classifier. Empty cells are detected by comparing against an empty-board reference captured at game start (`BoardReader.calibrate_empty`). Grid detection as in D-005, plus measuring the real board edges from where the tape ends.
+- **Why:** All available footage shows the same full board, so there's not enough variety (and no empty cells) to train on. Matching needs no training data and scores 99.9% on the test video. Can be swapped for a classifier later behind the same `score_cell` function.
+
 ## D-005: Vision approach
 - **Status:** accepted
 - **Date:** 2026-11-30

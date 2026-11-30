@@ -8,12 +8,13 @@ Change process: propose in `DECISIONS.md` → owners of both sides accept → up
 
 ## 1. Board state  (vision → game, orchestrator)
 
-Draft:
-- 3×3 grid, cells indexed `0..8`, row-major, `0` = top-left as seen **from the robot**.
-- Each cell: `empty`, `X`, or `O`.
-- Plus a confidence or "unsure" flag so the orchestrator can re-capture.
+Implemented in `vision/board_reader.py` (`BoardReader.read(frame) -> BoardState`):
+- `ok: bool`: False if the grid wasn't found.
+- `cells: list[str]` of 9, values `'.'` (empty), `'X'`, `'O'`, row-major, index `0` = top-left **as seen by the camera**.
+- `unsure: list[bool]` of 9: borderline readings. The orchestrator should re-capture, or ask a human.
+- Call `BoardReader.calibrate_empty(frame)` once with the empty board at game start.
 
-Open questions: which side is the robot? How are X and O physically marked (dart colors? two dart types?)
+Open question: if the camera and the robot see the board from different sides, someone needs to map indices. Assumed same side for now.
 
 ## 2. Move  (game → orchestrator → aim)
 

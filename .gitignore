@@ -25,3 +25,4 @@ build/
 # Large captures (keep a few small samples in a tracked folder if needed)
 captures/
 *.mp4
+*.mov
