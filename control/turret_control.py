@@ -23,9 +23,16 @@ BAUD = 115200
 #   ("right", 10) / ("left", 10) / ("up", 10) / ("down", 10)   relative nudge
 #   ("fire",)           pull the trigger
 #   ("wait", 1.0)       pause in seconds
+# SEQUENCE = [
+#     ("pan", 180),
+#     ("wait", 1.0),
+#     ("fire",),
+#     ("wait", 1.0),
+# ]
+
 SEQUENCE = [
-    ("pan", 120),
-    ("wait", 1.0),
+    ("tilt", 30),
+    ("fire",),
 ]
 
 
