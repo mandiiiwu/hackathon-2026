@@ -31,7 +31,7 @@ BAUD = 115200
 # ]
 
 SEQUENCE = [
-    ("tilt", 30),
+    ("tilt", 75),
     ("fire",),
 ]
 
