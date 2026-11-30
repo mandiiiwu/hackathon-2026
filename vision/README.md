@@ -14,7 +14,7 @@ Reads the tic-tac-toe board from a camera frame: finds the grid, then says wheth
 
 ```bash
 pip install -r vision/requirements.txt
-python3 vision/live.py 0 --rotate 180   # live webcam (prototype camera is upside down). e = capture empty board, space = print board
+python3 vision/live.py 0 --rotate 180   # live webcam (prototype camera is upside down). p = switch our side X/O, space = print board
 python3 vision/run_on_file.py vision/samples/webcam_03.mov --rotate 180 --expect XO.XOX.X. --guide
 ```
 
@@ -51,6 +51,8 @@ state.grid.board_width_px()   # for distance estimate once calibrated (T-010)
 - Board not fully inside the image.
 - Too blurry: sharpness is measured in the blurriest direction, because a turning turret smears sideways. Slightly blurry frames are read but marked all-unsure.
 - `read_stable` combines several frames and only trusts cells they agree on. That also catches motion "ghosting", which looks sharp in a single frame.
+
+**Best move** (`move_advisor.py`): `best_move(state.cells, me="X")` returns the cell to play. It reuses `winner`/`terminal`/`actions`/`utility` from `game/tictactoe.py` (teammate's code), but takes our side as input instead of guessing whose turn it is from piece counts. It prefers immediate wins and blocks. In `live.py`, a green dot marks the move; it's hollow if any cell reading is unsure. Press `p` to switch between X and O.
 
 **Camera guidance** (`guidance.py`): every read also says where the turret should move.
 - `pan` > 0 = turn right, `tilt` > 0 = tilt up, as a fraction of the frame (0.5 = half a frame). In degrees: `pan × horizontal FOV`, after calibration. These are estimates: move, re-read, repeat.
@@ -95,6 +97,7 @@ Speed: ~0.5–0.7 s per frame on a laptop.
 | `grid.py` | Grid detection, homography, board edges |
 | `cells.py` | Per-cell X / O / empty |
 | `guidance.py` | Where to move the camera for a better view |
+| `move_advisor.py` | Our best next move (green dot in `live.py`), using the rules in `game/tictactoe.py` |
 | `live.py` | Live webcam demo |
 | `run_on_file.py` | Run on images/videos, with optional `--expect` accuracy check |
 | `camera_test.py` | Bare camera feed test |

@@ -5,7 +5,8 @@
     python vision/live.py 0 --rotate 180   # prototype camera is mounted upside down
 
 Keys:
-    e      capture the EMPTY board as reference (do this first, with no pieces hung)
+    p      switch which side WE are (X <-> O). The green dot is our best next move.
+    e      capture the EMPTY board as reference (optional)
     space  read the board now and print it
     s      save the current frame to vision/samples/
     q/Esc  quit
@@ -22,6 +23,7 @@ import cv2
 sys.path.insert(0, str(Path(__file__).parent))
 from board_reader import BoardReader, BoardState, orient  # noqa: E402
 from grid import detect_grid, draw_grid           # noqa: E402
+from move_advisor import best_move                # noqa: E402
 
 READ_EVERY_S = 1.0
 
@@ -37,6 +39,25 @@ def draw_guidance(out, gd):
         cv2.arrowedLine(out, c, end, (0, 200, 255), max(3, w // 300), tipLength=0.15)
     cv2.putText(out, gd.hint, (20, h - 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 6)
     cv2.putText(out, gd.hint, (20, h - 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 200, 255), 2)
+    return out
+
+
+def draw_move(out, st: BoardState, me: str):
+    """Green dot on our best next move (hollow if any cell reading is unsure), plus a status line."""
+    w = out.shape[1]
+    if st.ok:
+        adv = best_move(st.cells, me)
+        if adv.cell is not None:
+            p = tuple(int(v) for v in st.grid.cell_center(adv.cell))
+            r = max(12, int(st.grid.board_width_px() / 18))
+            solid = not any(st.unsure)
+            cv2.circle(out, p, r + 3, (0, 0, 0), -1 if solid else 6)
+            cv2.circle(out, p, r, (0, 255, 0), -1 if solid else 4)
+        text = f"we are {me}: {adv}" + ("  (some cells unsure)" if any(st.unsure) and adv.cell is not None else "")
+    else:
+        text = f"we are {me}"
+    cv2.putText(out, text, (20, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 6)
+    cv2.putText(out, text, (20, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
     return out
 
 
@@ -65,7 +86,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("camera", nargs="?", type=int, default=0)
     ap.add_argument("--rotate", type=int, default=0, help="rotate frames clockwise; prototype camera: 180")
+    ap.add_argument("--me", choices=["X", "O"], default="X", help="which side we play (switch live with p)")
     a = ap.parse_args()
+    me = a.me
     cam = a.camera
     cap = cv2.VideoCapture(cam)
     if not cap.isOpened():
@@ -88,17 +111,20 @@ def main():
             g = detect_grid(frame)          # keep the overlay tracking every frame
             if g is not None and st.ok:
                 st.grid = g
-        cv2.imshow("tic-tac-toe vision", draw_state(frame, st))
+        cv2.imshow("tic-tac-toe vision", draw_move(draw_state(frame, st), st, me))
 
         key = cv2.waitKey(1) & 0xFF
         if key in (ord("q"), 27):
             break
+        if key == ord("p"):
+            me = "O" if me == "X" else "X"
+            print("we are now", me)
         if key == ord("e"):
             print("empty reference captured" if reader.calibrate_empty(raw) else "grid not found, try again")
             reader.history.clear()
         if key == ord(" "):
             st, last_read = reader.read(raw), now
-            print(st, "\n", st.guidance, "\n")
+            print(st, "\n", st.guidance, "\n", f"we are {me}:", best_move(st.cells, me) if st.ok else "-", "\n")
         if key == ord("s"):
             samples.mkdir(exist_ok=True)
             p = samples / f"cam{cam}_{time.strftime('%Y%m%d_%H%M%S')}.jpg"

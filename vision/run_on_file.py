@@ -17,7 +17,8 @@ import cv2
 sys.path.insert(0, str(Path(__file__).parent))
 from board_reader import BoardReader  # noqa: E402
 from board_reader import orient       # noqa: E402
-from live import draw_state            # noqa: E402
+from live import draw_move, draw_state  # noqa: E402
+from move_advisor import best_move     # noqa: E402
 
 VIDEO_EXT = {".mov", ".mp4", ".avi", ".mkv", ".m4v"}
 
@@ -45,6 +46,7 @@ def main():
     ap.add_argument("--empty", help="image of the empty board to use as reference")
     ap.add_argument("--rotate", type=int, default=0, help="rotate frames clockwise (prototype camera: 180)")
     ap.add_argument("--guide", action="store_true", help="also print where to move the camera")
+    ap.add_argument("--me", choices=["X", "O"], help="also print our best move, playing as X or O")
     ap.add_argument("--show", action="store_true")
     a = ap.parse_args()
 
@@ -65,11 +67,13 @@ def main():
             line += "  OK" if right == 9 else f"  {right}/9"
         if st.ok and any(st.unsure):
             line += f"  unsure: {[i for i, u in enumerate(st.unsure) if u]}"
+        if a.me and st.ok:
+            line += f"  best for {a.me}: {best_move(st.cells, a.me)}"
         if a.guide and st.guidance is not None:
             line += f"  -> {st.guidance.hint}"
         print(f"{name:30s} {line}")
         if a.show:
-            cv2.imshow("board", draw_state(orient(img, a.rotate), st))
+            cv2.imshow("board", draw_move(draw_state(orient(img, a.rotate), st), st, a.me or "X"))
             if cv2.waitKey(0) & 0xFF == ord("q"):
                 break
     print(f"\ngrid found in {n_found}/{n_frames} frames")

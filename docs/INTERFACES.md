@@ -42,4 +42,11 @@ Draft:
 
 ## 5. Transport
 
-TBD: function calls in one process? Serial protocol between laptop and microcontroller? Document message framing, baud rate, etc. here.
+Laptop ↔ Arduino Nano over USB serial, 115200 baud, one ASCII command per line (implemented in `control/turret.ino`, Python side `control/turret_control.py`):
+- `P <deg>` pan, `T <deg>` tilt, `M <pan> <tilt>` both, `R/L/U/D <deg>` relative, `F` fire, `?` report.
+- Replies: `OK pan=<deg> tilt=<deg>`, `OK fired`, `READY pan=.. tilt=..` (on boot or `?`), `ERR ...`.
+- Angles: pan 0..180 (90 = centre, higher = right), tilt 45..135 (higher = up). Firmware clamps.
+- PCA9685 channels: 0 = trigger, 1 = pan, 2 = tilt.
+- Opening the port resets the Nano. It remembers its angles in EEPROM, so it doesn't move on reset.
+
+Everything else runs in one Python process on the laptop (`orchestrator/play.py`).
