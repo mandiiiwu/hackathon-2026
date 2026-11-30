@@ -33,7 +33,7 @@ def _clamp(v, lims):
 class DryRunTurret:
     moves_camera = False
 
-    def __init__(self, pan=90, tilt=90):
+    def __init__(self, pan=90, tilt=cfg.TILT_MID):
         self.pan, self.tilt = pan, tilt
         self.shots = []
 
@@ -125,7 +125,7 @@ class SimCamera:
     view, deliberately different from config.CAMERA_HFOV_DEG to check the loop copes with a
     wrong calibration. Output frames are rotated like the real camera (rotate=180)."""
 
-    def __init__(self, photo_upright, turret: SimTurret, hfov=68.0, rotate=180, pan0=90, tilt0=90):
+    def __init__(self, photo_upright, turret: SimTurret, hfov=68.0, rotate=180, pan0=90, tilt0=cfg.TILT_MID):
         img = cv2.imread(str(photo_upright))
         if img is None:
             sys.exit(f"Could not read {photo_upright}")

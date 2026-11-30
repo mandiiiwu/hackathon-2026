@@ -264,7 +264,7 @@ def main(argv=None):
     ap.add_argument("--port", default=None, help="Arduino serial port (default: control/turret_control.py)")
     ap.add_argument("--sim", action="store_true", help="simulated camera + turret, no hardware")
     ap.add_argument("--sim-photo", default=str(ROOT / "vision/samples/board_partial_01.jpg"))
-    ap.add_argument("--sim-start", type=float, nargs=2, default=(105, 82), metavar=("PAN", "TILT"))
+    ap.add_argument("--sim-start", type=float, nargs=2, default=(105, 55), metavar=("PAN", "TILT"))
     ap.add_argument("--turns", type=int, default=None, help="stop after this many shots (sim default: 1)")
     ap.add_argument("--no-window", action="store_true")
     a = ap.parse_args(argv)

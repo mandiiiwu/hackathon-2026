@@ -33,10 +33,14 @@ MAX_STEP_DEG = 25      # largest single move
 SETTLE_S = 0.6         # wait after a move before looking (servo travel + camera exposure)
 STABLE_FRAMES = 5      # frames per read_stable() burst
 
-# Mirrors the firmware's limits (it clamps anyway; this keeps our angle bookkeeping right).
+# Mirrors control/turret.ino (it clamps anyway; this keeps our angle bookkeeping right).
+# Tilt: firmware TILT_MIN/TILT_MAX = 45..80.
+# Pan: the firmware now says 0..360, but writeAngle() still caps the servo at 180 and the
+# EEPROM stores one byte (max 255), so above 180 doesn't work yet (T-013). Kept at 0..180 here.
 PAN_LIMITS = (0, 180)
-TILT_LIMITS = (45, 135)
+TILT_LIMITS = (45, 80)
+TILT_MID = 62           # middle of the tilt range: where the sweep starts looking
 
 # Where to look when there's no sign of the board at all (pan, tilt).
-SWEEP = [(90, 90), (60, 90), (120, 90), (30, 90), (150, 90), (0, 90), (180, 90),
-         (90, 75), (60, 75), (120, 75), (90, 105)]
+SWEEP = [(90, TILT_MID), (60, TILT_MID), (120, TILT_MID), (30, TILT_MID), (150, TILT_MID),
+         (0, TILT_MID), (180, TILT_MID), (90, 50), (60, 50), (120, 50), (90, 75)]
