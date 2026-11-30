@@ -8,12 +8,17 @@ Change process: propose in `DECISIONS.md` → owners of both sides accept → up
 
 ## 1. Board state  (vision → game, orchestrator)
 
-Draft:
-- 3×3 grid, cells indexed `0..8`, row-major, `0` = top-left as seen **from the robot**.
-- Each cell: `empty`, `X`, or `O`.
-- Plus a confidence or "unsure" flag so the orchestrator can re-capture.
+Implemented in `vision/board_reader.py`: `BoardReader(rotate=180).read_stable(frames) -> BoardState` (or `.read(frame)`):
+- `ok: bool`: False if the board can't be read. `reason` says why: `"no grid"`, `"board not fully visible"`, `"too blurry"`.
+- `cells: list[str]` of 9, values `'.'` (empty), `'X'`, `'O'`, row-major, index `0` = top-left of the **upright** board as seen from the camera.
+- `unsure: list[bool]` of 9: borderline readings. The orchestrator should re-capture, or ask a human.
+- `guidance`: where the turret should move for a better view (always set, even when `ok` is False). `pan` (+ = right), `tilt` (+ = up) as a fraction of the frame; `hint` text; `source` = `grid` / `partial` / `blur` / `none`; `too_close`. With `source == "none"`, sweep to search.
+- `grid.cell_center(i)`: image pixel of cell i's centre (in the rotated/upright frame), for aiming.
+- `grid.board_width_px()`: apparent board width, for a distance estimate once calibrated.
+- Optional: `BoardReader.calibrate_empty(frame)` with the empty board at game start.
+- Read with the turret **stopped**.
 
-Open questions: which side is the robot? How are X and O physically marked (dart colors? two dart types?)
+Open question: if the camera and the robot see the board from different sides, someone needs to map indices. Assumed same side for now.
 
 ## 2. Move  (game → orchestrator → aim)
 
@@ -37,4 +42,11 @@ Draft:
 
 ## 5. Transport
 
-TBD: function calls in one process? Serial protocol between laptop and microcontroller? Document message framing, baud rate, etc. here.
+Laptop ↔ Arduino Nano over USB serial, 115200 baud, one ASCII command per line (implemented in `control/turret.ino`, Python side `control/turret_control.py`):
+- `P <deg>` pan, `T <deg>` tilt, `M <pan> <tilt>` both, `R/L/U/D <deg>` relative, `F` fire, `?` report.
+- Replies: `OK pan=<deg> tilt=<deg>`, `OK fired`, `READY pan=.. tilt=..` (on boot or `?`), `ERR ...`.
+- Angles: pan 0..180 (90 = centre, higher = right), tilt 45..135 (higher = up). Firmware clamps.
+- PCA9685 channels: 0 = trigger, 1 = pan, 2 = tilt.
+- Opening the port resets the Nano. It remembers its angles in EEPROM, so it doesn't move on reset.
+
+Everything else runs in one Python process on the laptop (`orchestrator/play.py`).
