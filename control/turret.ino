@@ -9,6 +9,7 @@
 //   R 10 / L 10   turn right / left 10 degrees (number left out = 5)
 //   U 10 / D 10   tilt up / down 10 degrees
 //   F          fire (pull trigger, release)
+//   S 0 140    test: set channel 0 straight to 140 degrees
 //   ?          report current angles
 // Replies "OK pan=.. tilt=..", or "ERR ..." (including when the PCA9685
 // doesn't answer, so a loose wire can't fail silently).
@@ -28,15 +29,18 @@ const uint8_t CH_TILT    = 2;
 const int SERVO_MIN_US = 500;    // 0 degrees
 const int SERVO_MAX_US = 2500;   // 180 degrees
 
-const int PAN_MIN  = 0,  PAN_MAX  = 180;
-const int TILT_MIN = 45, TILT_MAX = 135;
+const int PAN_MIN  = 0,  PAN_MAX  = 360;
+const int TILT_MIN = 45, TILT_MAX = 80;
 
 // If "R" turns left on your build, change this to -1 (same for tilt).
 const int PAN_DIR  = 1;
 const int TILT_DIR = 1;
 
-const int TRIGGER_REST = 90;
-const int TRIGGER_PULL = 140;
+// Fire: turn the trigger servo 50 degrees counter-clockwise, hold 1 s, return.
+const int TRIGGER_REST     = 80;   // original position
+const int TRIGGER_TURN     = 25;   // degrees to turn when firing
+const int TRIGGER_CCW_SIGN = 1;    // if it turns clockwise, change to -1
+const int TRIGGER_HOLD_MS  = 1000; // wait before returning
 
 const uint8_t PRESCALE_50HZ = 131;                          // ~50 Hz
 const float   PERIOD_US = 1e6 * 4096.0 * (PRESCALE_50HZ + 1) / 27e6;  // ~20 ms
@@ -126,6 +130,14 @@ void handleCommand(char *cmd) {
   int n = sscanf(cmd + 1, "%d %d", &a, &b);
 
   switch (c) {
+    case 'S':   // test any channel directly: "S <channel> <angle>"
+      if (n < 2 || a < 0 || a > 15) { Serial.println("ERR usage: S <channel 0-15> <angle>"); return; }
+      writeAngle(a, b);
+      Serial.print("OK channel ");
+      Serial.print(a);
+      Serial.print(" -> ");
+      Serial.println(b);
+      return;
     case 'P':
       if (n < 1) { Serial.println("ERR usage: P <angle>"); return; }
       panAngle = constrain(a, PAN_MIN, PAN_MAX);
@@ -144,8 +156,8 @@ void handleCommand(char *cmd) {
     case 'U': tiltAngle = constrain(tiltAngle + TILT_DIR * a, TILT_MIN, TILT_MAX); break;
     case 'D': tiltAngle = constrain(tiltAngle - TILT_DIR * a, TILT_MIN, TILT_MAX); break;
     case 'F':
-      writeAngle(CH_TRIGGER, TRIGGER_PULL);
-      delay(300);
+      writeAngle(CH_TRIGGER, TRIGGER_REST + TRIGGER_CCW_SIGN * TRIGGER_TURN);
+      delay(TRIGGER_HOLD_MS);
       writeAngle(CH_TRIGGER, TRIGGER_REST);
       Serial.println("OK fired");
       return;
