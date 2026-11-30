@@ -25,12 +25,21 @@ A physical robot that plays tic-tac-toe by throwing darts at a board.
 
 | Subsystem      | Folder          | Job                                                   | Owner |
 |----------------|-----------------|-------------------------------------------------------|-------|
-| Vision         | `vision/`       | Read the board: which cells are X, O or empty          | TBD   |
+| Vision         | `vision/`       | Read the board: find the grid and the X/O shapes (no color filtering) | A     |
 | Game           | `game/`         | Pick the next move (tic-tac-toe logic)                | TBD   |
 | Aim            | `aim/`          | Turn a target cell into throw parameters (calibration) | TBD   |
 | Control        | `control/`      | Motors, release mechanism, firmware                   | TBD   |
 | Orchestrator   | `orchestrator/` | Runs the game loop and wires the subsystems together  | TBD   |
 | Hardware       | `hardware/`     | CAD, wiring diagrams, bill of materials               | TBD   |
+
+## Hardware (known so far)
+
+- **Microcontroller:** Arduino Nano
+- **Servo driver:** PCA9685 (16-channel, I2C), connected to the Nano over SDA/SCL
+  - On a classic Nano (ATmega328P) I2C is fixed: **SDA = A4, SCL = A5**
+  - PCA9685 default I2C address is `0x40`; hobby servos run at ~50 Hz
+- **Servos:** 3 available on the driver; we may not use all 3. Channel assignments not decided yet.
+- **Power:** external power is handled already. Don't change it.
 
 The contracts between subsystems live in [docs/INTERFACES.md](docs/INTERFACES.md). Change them only via a logged decision.
 
