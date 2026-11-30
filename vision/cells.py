@@ -25,7 +25,9 @@ CROP_EXTRA = 0.2           # each cell crop extends this many cells past its edg
 SEARCH = 16                # px: how far a piece may sit from the cell centre
 N_BINS = 8                 # edge-direction bins over 0..180 degrees
 DIST_TOL = 2.5             # px: how close an image edge must be to count
-MIN_SCORE = 0.36           # no reference: below this for both shapes -> empty
+MIN_SCORE_X = 0.30         # no reference: best shape is X but scores below this -> empty
+MIN_SCORE_O = 0.45         # no reference: best shape is O but scores below this -> empty
+UNSURE_BAND = 0.04         # scores this close to a threshold are flagged unsure
 MIN_MARGIN = 0.05          # X vs O margin below this is flagged unsure
 OCCUPIED_FRAC = 0.12       # with reference: fraction of changed pixels that means "occupied"
 INTERIOR_WEIGHT = 1.0      # penalty for edges inside the piece body (real pieces are smooth)
@@ -133,6 +135,7 @@ POSES = [(rot, s, asp) for rot in (-20, -10, 0, 10, 20)
 
 
 def _best_score(maps, tpl, center):
+    """Best score over poses and offsets. Returns (score, (pose, dx, dy))."""
     g = np.arange(-SEARCH, SEARCH + 1, 4)
     DX, DY = [a.ravel()[None, :] for a in np.meshgrid(g, g)]
     best, arg = -1.0, None
@@ -140,32 +143,61 @@ def _best_score(maps, tpl, center):
         sc = _score_at(maps, tpl, pose, center, DX, DY)
         j = int(sc.argmax())
         if sc[j] > best:
-            best, arg = float(sc[j]), (pose, DX[0, j], DY[0, j])
+            best, arg = float(sc[j]), (pose, int(DX[0, j]), int(DY[0, j]))
     pose, dx0, dy0 = arg
     f = np.arange(-3, 4)
     FX, FY = [a.ravel()[None, :] for a in np.meshgrid(f + dx0, f + dy0)]
-    return max(best, float(_score_at(maps, tpl, pose, center, FX, FY).max()))
+    sc = _score_at(maps, tpl, pose, center, FX, FY)
+    j = int(sc.argmax())
+    if sc[j] > best:
+        best, arg = float(sc[j]), (pose, int(FX[0, j]), int(FY[0, j]))
+    return best, arg
+
+
+def _outline_contrast(grad, tpl, center, where):
+    """How strong the image edges are under the matched outline, relative to the cell overall.
+    Real piece outlines are strong edges; wood grain that happens to line up is weak."""
+    pts = tpl[0]
+    (rot, s, asp), dx, dy = where
+    r = np.radians(rot)
+    R = np.array([[np.cos(r), -np.sin(r)], [np.sin(r), np.cos(r)]], np.float32)
+    p = (pts * [s * asp, s / asp]) @ R.T + center + [dx, dy]
+    h, w = grad.shape
+    xs, ys = np.clip(np.round(p[:, 0]).astype(int), 0, w - 1), np.clip(np.round(p[:, 1]).astype(int), 0, h - 1)
+    g = cv2.dilate(grad, np.ones((3, 3), np.uint8))       # allow ~1 px misalignment
+    return float(np.median(g[ys, xs]) / (np.median(grad) + 1.0))
 
 
 def score_cell(cell_gray: np.ndarray) -> dict:
-    """Match scores for X and O in one padded grayscale cell crop (see read_board)."""
+    """Match scores for X and O in one padded grayscale cell crop (see read_board).
+    Returns {'X': score, 'O': score, 'X_contrast': .., 'O_contrast': ..}."""
     maps = _edge_maps(cell_gray)
     # Pieces hang from a hook, so their body sits a little below the cell centre
     center = np.array([cell_gray.shape[1] / 2, cell_gray.shape[0] / 2 + 4], np.float32)
-    return {k: _best_score(maps, TEMPLATES[k], center) for k in (X, O)}
+    bl = cv2.GaussianBlur(cell_gray, (5, 5), 0).astype(np.float32)
+    grad = cv2.magnitude(cv2.Sobel(bl, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(bl, cv2.CV_32F, 0, 1, ksize=3))
+    out = {}
+    for k in (X, O):
+        sc, where = _best_score(maps, TEMPLATES[k], center)
+        out[k] = sc
+        out[k + "_contrast"] = _outline_contrast(grad, TEMPLATES[k], center, where)
+    return out
 
 
 def classify_scores(sc: dict, occupied: bool | None = None):
     """Return (label, unsure).
 
-    occupied: result of the empty-board comparison if a reference was captured, else None
-    (then occupancy is decided from the shape scores alone, which is less reliable)."""
-    best = max(sc, key=sc.get)
+    occupied: result of the empty-board comparison if a reference was captured, else None.
+    Without a reference, each shape has its own threshold: on empty wood the O outline can
+    partly line up with grain and cracks (scores up to ~0.45), the X outline almost never
+    does (<0.30). Thresholds fitted on the sample videos (see vision/README.md)."""
+    best = X if sc[X] >= sc[O] else O
     other = O if best == X else X
     margin = sc[best] - sc[other]
+    thresh = MIN_SCORE_X if best == X else MIN_SCORE_O
     if occupied is None:
-        occupied = sc[best] >= MIN_SCORE
-        unsure = abs(sc[best] - MIN_SCORE) < 0.05 or margin < MIN_MARGIN
+        occupied = sc[best] >= thresh
+        unsure = abs(sc[best] - thresh) < UNSURE_BAND or (occupied and margin < MIN_MARGIN)
     else:
         unsure = occupied and margin < MIN_MARGIN
     return (best if occupied else EMPTY), bool(unsure)

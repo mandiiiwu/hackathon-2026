@@ -8,11 +8,15 @@ Change process: propose in `DECISIONS.md` → owners of both sides accept → up
 
 ## 1. Board state  (vision → game, orchestrator)
 
-Implemented in `vision/board_reader.py` (`BoardReader.read(frame) -> BoardState`):
-- `ok: bool`: False if the grid wasn't found.
-- `cells: list[str]` of 9, values `'.'` (empty), `'X'`, `'O'`, row-major, index `0` = top-left **as seen by the camera**.
+Implemented in `vision/board_reader.py`: `BoardReader(rotate=180).read_stable(frames) -> BoardState` (or `.read(frame)`):
+- `ok: bool`: False if the board can't be read. `reason` says why: `"no grid"`, `"board not fully visible"`, `"too blurry"`.
+- `cells: list[str]` of 9, values `'.'` (empty), `'X'`, `'O'`, row-major, index `0` = top-left of the **upright** board as seen from the camera.
 - `unsure: list[bool]` of 9: borderline readings. The orchestrator should re-capture, or ask a human.
-- Call `BoardReader.calibrate_empty(frame)` once with the empty board at game start.
+- `guidance`: where the turret should move for a better view (always set, even when `ok` is False). `pan` (+ = right), `tilt` (+ = up) as a fraction of the frame; `hint` text; `source` = `grid` / `partial` / `blur` / `none`; `too_close`. With `source == "none"`, sweep to search.
+- `grid.cell_center(i)`: image pixel of cell i's centre (in the rotated/upright frame), for aiming.
+- `grid.board_width_px()`: apparent board width, for a distance estimate once calibrated.
+- Optional: `BoardReader.calibrate_empty(frame)` with the empty board at game start.
+- Read with the turret **stopped**.
 
 Open question: if the camera and the robot see the board from different sides, someone needs to map indices. Assumed same side for now.
 

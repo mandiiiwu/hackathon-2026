@@ -1,7 +1,8 @@
 """Live webcam demo of the board reader.
 
-    python vision/live.py          # camera 0
-    python vision/live.py 1        # another camera
+    python vision/live.py                  # camera 0
+    python vision/live.py 1                # another camera
+    python vision/live.py 0 --rotate 180   # prototype camera is mounted upside down
 
 Keys:
     e      capture the EMPTY board as reference (do this first, with no pieces hung)
@@ -19,18 +20,33 @@ from pathlib import Path
 import cv2
 
 sys.path.insert(0, str(Path(__file__).parent))
-from board_reader import BoardReader, BoardState  # noqa: E402
+from board_reader import BoardReader, BoardState, orient  # noqa: E402
 from grid import detect_grid, draw_grid           # noqa: E402
 
 READ_EVERY_S = 1.0
 
 
+def draw_guidance(out, gd):
+    """Arrow from the image centre toward where the camera should turn, plus the hint text."""
+    if gd is None:
+        return out
+    h, w = out.shape[:2]
+    c = (w // 2, h // 2)
+    if gd.source in ("grid", "partial") and gd.hint != "centered":
+        end = (int(c[0] + gd.pan * w), int(c[1] - gd.tilt * h))
+        cv2.arrowedLine(out, c, end, (0, 200, 255), max(3, w // 300), tipLength=0.15)
+    cv2.putText(out, gd.hint, (20, h - 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 6)
+    cv2.putText(out, gd.hint, (20, h - 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 200, 255), 2)
+    return out
+
+
 def draw_state(img, st: BoardState):
     if not st.ok:
-        out = img.copy()
-        cv2.putText(out, "no grid", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 0, 255), 3)
-        return out
+        out = draw_grid(img, st.grid) if st.grid is not None else img.copy()
+        cv2.putText(out, st.reason or "no grid", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
+        return draw_guidance(out, st.guidance)
     out = draw_grid(img, st.grid)
+    draw_guidance(out, st.guidance)
     size = max(1.0, img.shape[1] / 900)
     for i, (lab, uns) in enumerate(zip(st.cells, st.unsure)):
         x0, y0, x1, y1 = st.grid.cell_rect(i)
@@ -45,23 +61,29 @@ def draw_state(img, st: BoardState):
 
 
 def main():
-    cam = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("camera", nargs="?", type=int, default=0)
+    ap.add_argument("--rotate", type=int, default=0, help="rotate frames clockwise; prototype camera: 180")
+    a = ap.parse_args()
+    cam = a.camera
     cap = cv2.VideoCapture(cam)
     if not cap.isOpened():
         sys.exit(f"Could not open camera {cam}. Allow camera access for your terminal in "
                  "System Settings > Privacy & Security > Camera, or try another index.")
-    reader = BoardReader(smooth_frames=3)
+    reader = BoardReader(smooth_frames=3, rotate=a.rotate)
     st, last_read = BoardState(ok=False), 0.0
     samples = Path(__file__).parent / "samples"
     print(__doc__)
 
     while True:
-        ok, frame = cap.read()
+        ok, raw = cap.read()
         if not ok:
             break
+        frame = orient(raw, a.rotate)        # upright view, used for display
         now = time.time()
         if now - last_read > READ_EVERY_S:
-            st, last_read = reader.read(frame), now
+            st, last_read = reader.read(raw), now
         else:
             g = detect_grid(frame)          # keep the overlay tracking every frame
             if g is not None and st.ok:
@@ -72,15 +94,15 @@ def main():
         if key in (ord("q"), 27):
             break
         if key == ord("e"):
-            print("empty reference captured" if reader.calibrate_empty(frame) else "grid not found, try again")
+            print("empty reference captured" if reader.calibrate_empty(raw) else "grid not found, try again")
             reader.history.clear()
         if key == ord(" "):
-            st, last_read = reader.read(frame), now
-            print(st, "\n")
+            st, last_read = reader.read(raw), now
+            print(st, "\n", st.guidance, "\n")
         if key == ord("s"):
             samples.mkdir(exist_ok=True)
             p = samples / f"cam{cam}_{time.strftime('%Y%m%d_%H%M%S')}.jpg"
-            cv2.imwrite(str(p), frame)
+            cv2.imwrite(str(p), raw)
             print("saved", p)
 
     cap.release()

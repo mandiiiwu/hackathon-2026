@@ -21,10 +21,13 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-WORK_SIZE = 960            # longest image side used for detection
-BLACKHAT_SIZES = (15, 25, 41, 67)
+WORK_SIZE = 960            # longest image side used for detection (fast pass)
+FINE_SIZE = 1920           # second pass for small/far boards if the fast pass finds nothing
+BLACKHAT_SIZES = (9, 15, 25, 41, 67)
 ANGLE_TOL = np.deg2rad(25)  # how far from vertical/horizontal a grid line may be
-MIN_CELL = 0.05             # smallest cell we accept, as a fraction of the image's long side
+MIN_OUTER = 0.55            # outer rows/cols must be at least this many cells wide
+MIN_TAPE_CONTRAST = 12      # grey levels: tape must be darker than the wood beside it
+MIN_CELL = 0.025            # smallest cell we accept, as a fraction of the image's long side
 
 
 @dataclass
@@ -58,6 +61,18 @@ class Grid:
         S = np.array([[cell_px, 0, pad * cell_px], [0, cell_px, pad * cell_px], [0, 0, 1.0]])
         size = int(round((3 + 2 * pad) * cell_px))
         return cv2.warpPerspective(img, S @ self.H, (size, size))
+
+    def cell_center(self, i: int) -> np.ndarray:
+        """Image pixel (x, y) at the centre of cell i. For aiming: the target to steer toward."""
+        x0, y0, x1, y1 = self.cell_rect(i)
+        return self.to_image(np.array([[(x0 + x1) / 2, (y0 + y1) / 2]], float))[0]
+
+    def board_width_px(self) -> float:
+        """Apparent width of the board in pixels (mean of top and bottom edges).
+        With the board's real width and the camera's focal length (calibration, T-010):
+        distance ~= focal_px * real_width / board_width_px."""
+        c = self.outer_corners()
+        return float((np.linalg.norm(c[1] - c[0]) + np.linalg.norm(c[2] - c[3])) / 2)
 
     def outer_corners(self) -> np.ndarray:
         l, t, r, b = self.bounds
@@ -202,14 +217,48 @@ def _grid_from_component(mask: np.ndarray, min_cell: float):
 
 
 def detect_grid(img: np.ndarray) -> Grid | None:
-    """Find the grid in a BGR (or grayscale) frame. Returns None if no grid is found."""
+    """Find the grid in a BGR (or grayscale) frame. Returns None if no grid is found.
+    Tries a fast downscaled pass first, then full resolution (for far-away boards)."""
     gray = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    s = WORK_SIZE / max(gray.shape)
-    small = cv2.resize(gray, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
-    min_side = 0.08 * max(small.shape)
+    g = _detect_at(gray, WORK_SIZE)
+    if g is None and max(gray.shape) > WORK_SIZE * 1.3:
+        g = _detect_at(gray, min(max(gray.shape), FINE_SIZE), BLACKHAT_SIZES[:3])
+    return g
 
-    best = None
-    for k in BLACKHAT_SIZES:
+
+def _tape_contrast(gray, v, hl, x0, y0) -> float:
+    """Median brightness difference between the wood on either side of each inner tape
+    segment and the tape itself. Real tape on wood: clearly positive on both sides.
+    Clutter that happens to form a '#' usually isn't."""
+    pts = {(i, j): _intersect(v[i][:2], hl[j][:2]) + [x0, y0] for i in (0, 1) for j in (0, 1)}
+    h, w = gray.shape
+    diffs = []
+    for a, b in (((0, 0), (0, 1)), ((1, 0), (1, 1)), ((0, 0), (1, 0)), ((0, 1), (1, 1))):
+        p, q = pts[a], pts[b]
+        d = q - p
+        L = np.linalg.norm(d)
+        n = np.array([-d[1], d[0]]) / L * 0.3 * L          # 0.3 cell sideways, into the cells
+        for t in np.linspace(0.15, 0.85, 15):
+            c = p + d * t
+            vals = []
+            for o in (np.zeros(2), n, -n):
+                xx, yy = int(round(c[0] + o[0])), int(round(c[1] + o[1]))
+                if not (0 <= xx < w and 0 <= yy < h):
+                    break
+                vals.append(float(gray[yy, xx]))
+            if len(vals) == 3:
+                diffs.append(min(vals[1], vals[2]) - vals[0])
+    return float(np.median(diffs)) if diffs else 0.0
+
+
+def _detect_at(gray: np.ndarray, work: int, sizes=BLACKHAT_SIZES) -> Grid | None:
+    s = min(1.0, work / max(gray.shape))
+    small = cv2.resize(gray, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s < 1 else gray
+    min_cell = MIN_CELL * WORK_SIZE * s * max(gray.shape) / WORK_SIZE   # same physical limit at any work size
+    min_side = 2.5 * min_cell
+
+    cands = []
+    for k in sizes:
         kern = cv2.getStructuringElement(cv2.MORPH_RECT, (k, k))
         bh = cv2.morphologyEx(small, cv2.MORPH_BLACKHAT, kern)
         _, m = cv2.threshold(bh, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -219,16 +268,25 @@ def detect_grid(img: np.ndarray) -> Grid | None:
             if min(w, h) < min_side or not (0.5 < w / h < 2.0):
                 continue
             comp = (lab[y:y + h, x:x + w] == i).astype(np.uint8) * 255
-            r = _grid_from_component(comp, MIN_CELL * WORK_SIZE)
+            r = _grid_from_component(comp, min_cell)
             if r is None:
                 continue
-            score, v, hl = r
-            if best is None or score > best[0]:
-                best = (score, v, hl, x, y, comp)
+            contrast = _tape_contrast(small, r[1], r[2], x, y)
+            if contrast < MIN_TAPE_CONTRAST:
+                continue
+            score = r[0] * min(1.0, contrast / 40.0)
+            cands.append((score, r[1], r[2], x, y, comp))
 
-    if best is None:
-        return None
-    score, v, hl, x0, y0, comp = best
+    # best first; skip candidates that fail the board-edge check
+    for cand in sorted(cands, key=lambda c: -c[0]):
+        g = _build_grid(cand, s)
+        if g is not None:
+            return g
+    return None
+
+
+def _build_grid(cand, s):
+    score, v, hl, x0, y0, comp = cand
     inner = {}
     for ci, vl in enumerate(v):
         for ri, hl_ in enumerate(hl):
@@ -241,7 +299,13 @@ def detect_grid(img: np.ndarray) -> Grid | None:
     H = cv2.getPerspectiveTransform(src, dst)
     # component-crop pixels -> original pixels -> board units
     M = H @ np.array([[1 / s, 0, x0 / s], [0, 1 / s, y0 / s], [0, 0, 1]])
-    return Grid(inner=inner, H=H, score=float(score), bounds=_measure_bounds(comp, M))
+    bounds = _measure_bounds(comp, M)
+    l, t, r, b = bounds
+    # On the real board the tape runs ~1 cell past the inner lines on every side. Printed
+    # lines on boxes etc. can form a '#' too, but their lines stop short.
+    if min(-l, -t, r - 3, b - 3) + 1 < MIN_OUTER:
+        return None
+    return Grid(inner=inner, H=H, score=float(score), bounds=bounds)
 
 
 def _measure_bounds(comp: np.ndarray, M: np.ndarray, cp: int = 50, pad: float = 0.8):

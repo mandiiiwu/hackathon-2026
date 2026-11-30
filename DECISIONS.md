@@ -18,6 +18,38 @@ Newest at the top. Copy the template.
 - **Why:** <reason, alternatives considered>
 -->
 
+## D-009: Vision tells the turret where to look
+- **Status:** accepted
+- **Date:** 2026-11-30
+- **Proposed by:** A
+- **Affects:** vision, orchestrator, aim, control
+- **Decision:** `BoardState.guidance` gives `pan`/`tilt` (fraction of the frame, + = right/up in the upright view) on every read, including when the board is cut off or only partly visible. It's computed from the full grid when available, otherwise from visible tape fragments. The orchestrator turns by `pan × HFOV`, `tilt × VFOV` (after calibration), re-reads and repeats. On `source == "none"` it sweeps to search.
+- **Why:** The camera is on the turret, and the board may start partly or fully out of view at an unknown distance.
+
+## D-008: Vision must handle a moving, upside-down camera at an unknown distance
+- **Status:** accepted
+- **Date:** 2026-11-30
+- **Proposed by:** A
+- **Affects:** vision, orchestrator, aim
+- **Decision:**
+  - `BoardReader(rotate=180)` for the prototype camera, which is mounted upside down. Cell indices refer to the upright board.
+  - No reuse of an old grid between frames (the camera moves). Frames are refused with a reason: `no grid`, `board not fully visible`, `too blurry`.
+  - The orchestrator should read the board **with the turret stopped**, using `read_stable()` on ~5 frames.
+  - Empty cells use per-shape thresholds fitted on real footage, so no empty-board reference is needed.
+  - `Grid.cell_center(i)` and `Grid.board_width_px()` are provided for aiming and distance.
+- **Why:** The camera is on the turret (D-007). We don't know the distance in advance and can't tune for it on the day. Tested working up to ~3× the test-video distance.
+
+## D-007: Camera rides on the turret, just below the Nerf gun
+- **Status:** accepted
+- **Date:** 2026-11-30
+- **Proposed by:** A
+- **Affects:** vision, aim, control, hardware
+- **Decision:** The platform holding the servo and Nerf gun can pan 360° and tilt some amount (range TBD, roughly enough to aim). The camera is mounted on the platform a bit below the gun, so it moves with it. The platform's distance from the board is unknown and may change.
+  - Vision re-detects the grid every frame, so a moving camera is fine.
+  - Proposed aiming: pan/tilt until the target cell's centre sits on a calibrated "aim point" in the image. Because the camera is below the barrel, that aim point shifts with distance (parallax), and dart drop also grows with distance. Distance can be estimated from the board's apparent size once we know its real size and the camera's focal length.
+  - Calibration (camera focal length, camera-to-barrel offset, aim point vs distance) happens after the platform and gun are built.
+- **Why:** Hardware design. Closed-loop aiming from the camera avoids needing to measure where the platform sits.
+
 ## D-006: Vision uses template matching, not a trained classifier (for now)
 - **Status:** accepted
 - **Date:** 2026-11-30

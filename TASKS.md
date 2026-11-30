@@ -16,3 +16,7 @@ Shared between both agents and all teammates. **Pull before editing, push right 
 | T-005 | Decide board layout and how cells are marked (X/O) | vision, game | | todo | |
 | T-006 | Vision: grid detection + X/O/empty reader (grayscale) | vision | A | review | `vision/`, branch `a/vision` |
 | T-007 | Record test footage with the real camera: empty board + partly filled boards | vision | A | todo | Needed to verify empty-cell detection |
+| T-008 | Record more footage: different distances, panning/tilting, off-angle views, empty + partly filled boards | vision | A | in-progress | webcam_02..04 received; still need fully empty board, other layouts, closer/farther |
+| T-009 | Measure board size (cm) and the platform's max distance from the board | hardware | | todo | Needed for distance estimate |
+| T-010 | Calibrate camera (focal length) and camera-to-barrel aim point vs distance | aim, vision | | todo | After platform + gun are built (D-007) |
+| T-011 | Orchestrator loop: use `state.guidance` to point the camera at the board, then `read_stable()` with the turret still | orchestrator | | todo | See D-008, D-009 |

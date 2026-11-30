@@ -40,6 +40,8 @@ A physical robot that plays tic-tac-toe by throwing darts at a board.
   - PCA9685 default I2C address is `0x40`; hobby servos run at ~50 Hz
 - **Servos:** 3 available on the driver; we may not use all 3. Channel assignments not decided yet.
 - **Power:** external power is handled already. Don't change it.
+- **Turret:** the servo and Nerf gun sit on a platform that pans 360° and tilts (range TBD). A servo presses the trigger.
+- **Camera:** mounted on the platform just below the gun, so it moves with it (D-007). Connected to the laptop, like the Nano.
 
 The contracts between subsystems live in [docs/INTERFACES.md](docs/INTERFACES.md). Change them only via a logged decision.
 
